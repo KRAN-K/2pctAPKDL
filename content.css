@@ -1,0 +1,75 @@
+#pad-root {
+  position: fixed;
+  right: 24px;
+  bottom: 24px;
+  z-index: 2147483647;
+  font-family: "Google Sans", Roboto, Arial, sans-serif;
+}
+#pad-root .pad-bar {
+  display: flex;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+#pad-root button {
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+}
+#pad-root .pad-main,
+#pad-root .pad-toggle {
+  background: #d40000;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 500;
+  padding: 12px 18px;
+}
+#pad-root .pad-toggle {
+  padding: 12px 14px;
+  border-left: 1px solid rgba(255, 255, 255, 0.35);
+}
+#pad-root .pad-main:hover,
+#pad-root .pad-toggle:hover {
+  background: #f01010;
+}
+#pad-root .pad-menu {
+  position: absolute;
+  right: 0;
+  bottom: 56px;
+  width: 280px;
+  background: #fff;
+  color: #202124;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  overflow: hidden;
+}
+#pad-root .pad-menu[hidden] {
+  display: none;
+}
+#pad-root .pad-pkg {
+  padding: 10px 14px;
+  font-size: 12px;
+  color: #5f6368;
+  background: #f1f3f4;
+  cursor: copy;
+  word-break: break-all;
+}
+#pad-root .pad-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  width: 100%;
+  text-align: left;
+  background: #fff;
+  padding: 10px 14px;
+  font-size: 14px;
+  color: #202124;
+}
+#pad-root .pad-item small {
+  font-size: 12px;
+  color: #5f6368;
+  margin-top: 2px;
+}
+#pad-root .pad-item:hover {
+  background: #ffe5e5;
+}

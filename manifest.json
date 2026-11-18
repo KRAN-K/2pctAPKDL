@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "2%APK",
+  "version": "2.2.0",
+  "description": "Download APKs from Google Play pages. XAPK bundles are converted to APK automatically.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAvxThRI6uWutL5/UIbXgU4uiA16dZDVnJxP74QZimQCQxWFmiO8sEBsAHCpIaQo+XydpkHHeEOfU24ryMjWp7TwI08iS9Dyi/xDn9gL8LPutYUpbunSg2J1FWbgnTB/dEc58+TqS1anatevUcVKNwF2OpEgGEZkmCRVzIKEmzsda3uKbDXgaYYfzjY4P1jIcaSFrr13LaseL4TCVa9xTYLfS2YMEyoCX9+IvciuC3G12N5qKYD2r4zvupsI+UxhgnCnzkCpILu6g48P2J9pBK3ZusRK1xX6RV/Is5NhJY1AzFvcUatTjn+c/IXQkaZeP0u0/2FcRMsaczaqBNoYbGwwIDAQAB",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "downloads",
+    "contextMenus",
+    "activeTab",
+    "storage",
+    "notifications",
+    "nativeMessaging",
+    "offscreen",
+    "downloads.open"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "2%APK",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://play.google.com/*"
+      ],
+      "js": [
+        "sources.js",
+        "content.js"
+      ],
+      "css": [
+        "content.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": [
+    "https://*.apkpure.com/*",
+    "https://*.apkpure.net/*",
+    "https://*.pureapk.com/*",
+    "https://*.winudf.com/*"
+  ]
+}
