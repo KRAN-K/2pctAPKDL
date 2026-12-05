@@ -46,6 +46,16 @@ key type and size, and SHA-256, SHA-1 and MD5 fingerprints.
 In the window these are the **Keystore viewer** row: Open keystore, My signing key, Find signing key, Export certificate.
 Fingerprints identify a signing certificate; they are not APK checksums, and a matching signature alone does not prove an app is safe.
 
+## Android system keystore (advanced, optional)
+`apkforge.py androidkeystore MASTERKEY BLOB PIN` builds and runs
+[nelenkov/keystore-decryptor](https://github.com/nelenkov/keystore-decryptor) to decrypt a key
+blob from **your own rooted device's** AndroidKeyStore (`/data/misc/keystore`), given the
+`.masterkey` file and the device PIN. Only software blobs (Android 6, default key) can be
+decrypted; hardware-backed keys cannot.
+
+This is a forensics/research feature for your own device. It is **not** an APK signing key and
+does not help re-sign APKs — those keys live in `.jks`/`.p12` files and cannot be pulled from an APK.
+
 ## App icon
 The window and the built `apkforge.exe` use a bundled icon (`apkforge.ico`).
 

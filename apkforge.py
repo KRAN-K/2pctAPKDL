@@ -26,6 +26,8 @@ Commands
   certs APK                  full certificate details of an APK's signer(s)
   findkey APK --search DIR   find which of your keystores signed APK (matches the certificate)
   framework APK              install a framework APK so apktool can decode system apps
+  androidkeystore M B PW     decrypt an Android SYSTEM keystore blob from YOUR rooted device
+                             (nelenkov/keystore-decryptor; built on first use; NOT an APK signing key)
   keystore FILE              keystore viewer: list every entry with full details
                              (--storepass PW, --export-pem OUT.pem [--alias A])
   key                        show your key's fingerprint
@@ -53,6 +55,10 @@ DOWNLOADS = {
     "apktool.jar": "https://github.com/iBotPeaches/Apktool/releases/download/v2.10.0/apktool_2.10.0.jar",
     "uber-apk-signer.jar": "https://github.com/patrickfav/uber-apk-signer/releases/download/v1.3.0/uber-apk-signer-1.3.0.jar",
 }
+
+# For the optional Android-keystore decryptor (nelenkov/keystore-decryptor, Apache-2.0).
+KSD_SOURCE = "https://codeload.github.com/nelenkov/keystore-decryptor/zip/refs/heads/master"
+KSD_BCPROV = "https://repo1.maven.org/maven2/org/bouncycastle/bcprov-jdk15on/1.52/bcprov-jdk15on-1.52.jar"
 
 
 def die(msg):
@@ -325,6 +331,67 @@ def cmd_findkey(args):
         print("No matching keystore found. The private key cannot be recovered from the APK itself.\n"
               "Sign rebuilds with your own apkforge key instead (uninstall the original once):\n"
               "  python apkforge.py build YOUR_PROJECT")
+
+
+def ensure_ksdecryptor():
+    """Build tools/ksdecryptor.jar (nelenkov/keystore-decryptor) on first use. Needs a JDK + network."""
+    import io, tempfile, zipfile
+    jarf = TOOLS / "ksdecryptor.jar"
+    if jarf.exists():
+        return jarf
+    TOOLS.mkdir(parents=True, exist_ok=True)
+    need("javac"); need("jar")
+    bc = TOOLS / "bcprov-jdk15on-1.52.jar"
+    if not bc.exists():
+        print("downloading BouncyCastle (bcprov 1.52) ...")
+        urllib.request.urlretrieve(KSD_BCPROV, bc)
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        srcroot = None
+        if shutil.which("git"):
+            print("cloning keystore-decryptor source (git) ...")
+            r = subprocess.run(["git", "clone", "--depth", "1",
+                                "https://github.com/nelenkov/keystore-decryptor",
+                                str(td / "ksd")])
+            if r.returncode == 0:
+                srcroot = td / "ksd"
+        if srcroot is None:
+            print("downloading keystore-decryptor source (zip) ...")
+            data = urllib.request.urlopen(KSD_SOURCE).read()
+            zipfile.ZipFile(io.BytesIO(data)).extractall(td)
+            srcroot = next(td.glob("keystore-decryptor-*"))
+        srcs = list((srcroot / "src").rglob("*.java"))
+        classes = td / "classes"
+        classes.mkdir()
+        print("compiling ...")
+        run([need("javac"), "-cp", str(bc), "-d", str(classes)] + [str(x) for x in srcs])
+        # fat jar: BouncyCastle classes + compiled classes, Main-Class set
+        with zipfile.ZipFile(bc) as z:
+            z.extractall(classes)
+        for junk in classes.glob("META-INF/*"):
+            if junk.suffix.upper() in (".SF", ".RSA", ".DSA"):
+                junk.unlink()
+        mf = td / "mf.txt"
+        mf.write_text("Main-Class: org.nick.ksdecryptor.Main\n")
+        run([need("jar"), "cfm", str(jarf), str(mf), "-C", str(classes), "."])
+    print(f"built {jarf}")
+    return jarf
+
+
+def cmd_androidkeystore(args):
+    """Decrypt an Android SYSTEM keystore blob from YOUR OWN rooted device.
+
+    This is NOT an APK signing key and will not help re-sign APKs. It decrypts
+    AndroidKeyStore blobs (app-generated keys) extracted from /data/misc/keystore,
+    given the .masterkey file and the device PIN/password. Only software blobs
+    (Android 6, default key) can be decrypted; hardware-backed keys cannot.
+    """
+    for f in (args.masterkey, args.blob):
+        if not Path(f).exists():
+            die(f"no such file: {f}")
+    jarf = ensure_ksdecryptor()
+    print("Note: decrypts a device's AndroidKeyStore blob, not an APK signing key.\n")
+    run([need("java"), "-jar", jarf, args.masterkey, args.blob, args.password])
 
 
 def cmd_framework(args):
@@ -623,6 +690,23 @@ def gui():
             return
         launch(["keystore", f], {"APKFORGE_VIEW_PASS": pw})
 
+    def do_android_keystore():
+        messagebox.showinfo("Android system keystore",
+            "This decrypts a key blob from YOUR OWN rooted device's AndroidKeyStore "
+            "(/data/misc/keystore). It needs the .masterkey file, the key blob, and the "
+            "device PIN. It is NOT an APK signing key and won't help re-sign APKs. "
+            "Only software blobs (Android 6, default key) can be decrypted.")
+        mk = filedialog.askopenfilename(title="Pick the .masterkey file")
+        if not mk:
+            return
+        blob = filedialog.askopenfilename(title="Pick the key blob (e.g. 1000_USRPKEY_...)")
+        if not blob:
+            return
+        pin = simpledialog.askstring("Device PIN / password", "Device PIN or password:", parent=root)
+        if pin is None:
+            return
+        launch(["androidkeystore", mk, blob, pin])
+
     def do_export_cert():
         f = filedialog.askopenfilename(title="Export certificate from keystore",
                                        filetypes=[("Keystores", "*.jks *.keystore *.p12 *.pfx *.bks *.jceks"),
@@ -695,7 +779,8 @@ def gui():
     for text, fn in [("Open keystore...", do_view_keystore),
                      ("My signing key", do_my_key),
                      ("Find signing key...", do_findkey),
-                     ("Export certificate (.pem)...", do_export_cert)]:
+                     ("Export certificate (.pem)...", do_export_cert),
+                     ("Android keystore (root)...", do_android_keystore)]:
         tk.Button(kv, text=text, command=fn).pack(side="left", padx=3, pady=3)
 
     ks = tk.LabelFrame(root, text="Optional: use your own original keystore instead of the apkforge key")
@@ -769,6 +854,13 @@ def main():
 
     fw = sub.add_parser("framework", help="install a framework APK for apktool")
     fw.add_argument("apk"); fw.set_defaults(fn=cmd_framework)
+
+    ak = sub.add_parser("androidkeystore",
+                        help="decrypt an Android system keystore blob from your own rooted device")
+    ak.add_argument("masterkey", help="the .masterkey file from /data/misc/keystore")
+    ak.add_argument("blob", help="the key blob file (e.g. 1000_USRPKEY_mykey)")
+    ak.add_argument("password", help="the device PIN / password")
+    ak.set_defaults(fn=cmd_androidkeystore)
 
     i = sub.add_parser("info"); i.add_argument("apk")
     i.set_defaults(fn=lambda a: info_apk(a.apk))

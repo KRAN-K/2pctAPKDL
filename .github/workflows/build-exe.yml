@@ -37,6 +37,15 @@ jobs:
           ./dist/apkforge.exe keystore "$APKFORGE_HOME/apkforge.keystore" --storepass ci-test-only
           ./dist/apkforge.exe keystore "$APKFORGE_HOME/apkforge.keystore" --storepass wrong && exit 1 || echo "wrong password correctly rejected"
 
+      - name: Build the Android-keystore decryptor jar (nelenkov/keystore-decryptor)
+        shell: bash
+        env:
+          APKFORGE_HOME: ${{ runner.temp }}/apkforge-test-home
+        run: |
+          echo dummy > mk.bin; echo dummy > blob.bin
+          ./dist/apkforge.exe androidkeystore mk.bin blob.bin 0000 || true
+          test -f tools/ksdecryptor.jar && echo "ksdecryptor.jar built OK"
+
       - name: GUI self-test (window + light/dark themes)
         shell: bash
         env:

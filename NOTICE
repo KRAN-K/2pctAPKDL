@@ -1,0 +1,10 @@
+apkforge bundles / builds the following third-party tools:
+
+- Apktool (https://github.com/iBotPeaches/Apktool) — Apache-2.0
+- uber-apk-signer (https://github.com/patrickfav/uber-apk-signer) — Apache-2.0
+- keystore-decryptor (https://github.com/nelenkov/keystore-decryptor) — Apache-2.0,
+  by Nikolay Elenkov. Built from source on first use of the `androidkeystore` command.
+  Decrypts a device's AndroidKeyStore blobs; it is NOT related to APK signing keys.
+- Bouncy Castle (https://www.bouncycastle.org/) — MIT-style license
+
+Each remains under its own license.
