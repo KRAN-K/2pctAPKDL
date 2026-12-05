@@ -1,0 +1,15 @@
+// Pure-Java engine: decompile (baksmali), rebuild (smali + aligned zip), sign (apksig).
+plugins { id 'java-library' }
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_11
+    targetCompatibility = JavaVersion.VERSION_11
+}
+
+dependencies {
+    // Google's maintained smali fork (Google Maven). 3.0.0 == 2.5.2 with the com.android.tools.smali namespace.
+    api 'com.android.tools.smali:smali:3.0.+'
+    api 'com.android.tools.smali:smali-baksmali:3.0.+'
+    api 'com.android.tools.build:apksig:8.7.3'
+    api 'org.bouncycastle:bcpkix-jdk18on:1.79'
+}
