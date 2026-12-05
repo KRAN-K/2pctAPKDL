@@ -20,6 +20,8 @@ Commands
   setup                      download apktool + uber-apk-signer into ./tools
   keygen                     create your personal keystore (done automatically)
   decompile APK [-o DIR]     decode APK to an editable folder (smali, res, xml)
+  export DIR [-o ZIP]        zip a project folder so an AI can edit it
+  import ZIP [-o DIR]        unzip an edited project, ready to build
   build DIR [-o OUT.apk]     rebuild folder -> zipalign -> sign -> verify
   sign APK [-o OUT.apk]      sign an existing APK with your key
   info APK                   show signing certificate of an APK (short)
@@ -418,6 +420,41 @@ def cmd_certs(args):
 
 
 # ---------------------------------------------------------------- commands
+def cmd_export(args):
+    """Zip a decompiled project folder so an AI / another machine can edit it."""
+    import zipfile
+    d = Path(args.dir)
+    if not (d / "apktool.yml").exists() and not (d / "original.apk").exists():
+        die(f"{d} is not a decompiled project")
+    out = Path(args.output or f"{d.name}-project.zip")
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for f in d.rglob("*"):
+            if f.is_file():
+                z.write(f, f.relative_to(d).as_posix())
+    print(f"Exported {out}\nEdit the files inside, re-zip the same folder, then: apkforge import {out}")
+
+
+def cmd_import(args):
+    """Unzip an edited project zip into a folder, ready for `build`."""
+    import zipfile
+    z = Path(args.zip)
+    out = Path(args.output or z.stem)
+    if out.exists():
+        shutil.rmtree(out)
+    with zipfile.ZipFile(z) as zf:
+        for m in zf.namelist():
+            if ".." in m.replace("\\", "/").split("/") or m.startswith("/"):
+                die(f"unsafe path in zip: {m}")
+        zf.extractall(out)
+    # lift a single wrapping folder if present
+    if not (out / "apktool.yml").exists():
+        subs = [x for x in out.iterdir() if x.is_dir()]
+        if len(subs) == 1 and (subs[0] / "apktool.yml").exists():
+            for c in subs[0].iterdir():
+                c.rename(out / c.name)
+    print(f"Imported to {out}/\nNow rebuild:  apkforge build {out}")
+
+
 def cmd_tools(args):
     """Print the curated list of APK-breakdown / keystore helper tools."""
     rf = HERE / "RESOURCES.md"
@@ -847,6 +884,11 @@ def main():
 
     sub.add_parser("setup").set_defaults(fn=cmd_setup)
     sub.add_parser("tools", help="list helper tools for breaking down APKs").set_defaults(fn=cmd_tools)
+
+    ex = sub.add_parser("export", help="zip a project folder for AI editing")
+    ex.add_argument("dir"); ex.add_argument("-o", "--output"); ex.set_defaults(fn=cmd_export)
+    im = sub.add_parser("import", help="unzip an edited project zip, ready to build")
+    im.add_argument("zip"); im.add_argument("-o", "--output"); im.set_defaults(fn=cmd_import)
     k = sub.add_parser("keygen"); k.add_argument("--storepass"); k.add_argument("--dname")
     k.set_defaults(fn=keygen)
     sub.add_parser("key").set_defaults(fn=show_key)
