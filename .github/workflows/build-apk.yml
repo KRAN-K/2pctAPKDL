@@ -3,6 +3,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write   # to publish the APK as a GitHub Release asset
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -19,3 +22,13 @@ jobs:
         with:
           name: APKForge
           path: app/build/outputs/apk/release/*.apk
+
+      - name: Publish to release "apkforge-latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk APKForge.apk
+          gh release delete apkforge-latest -y --cleanup-tag || true
+          gh release create apkforge-latest APKForge.apk --target "$GITHUB_SHA" --prerelease \
+            --title "APK Forge (Android) - latest build" \
+            --notes "Built from ${GITHUB_SHA::7} on the apkforge branch."
