@@ -21,6 +21,16 @@ APK checksums, and a matching signature alone does not prove an app is safe.
   Recovers StringCare-obfuscated strings from an APK. Needs Python 3:
   `pip install destringcare` then `destringcare your.apk`.
   (Its `twofish` dependency may need a C compiler; on Windows use WSL or a prebuilt wheel.)
+- **APKscan** — https://github.com/LucasFaudman/apkscan
+  Scans for secrets, endpoints and sensitive data after decompiling/deobfuscating Android files
+  (.apk, .dex, .jar, .aar, .aab …). Great for auditing your own app. Python: `pip install apkscan`.
+- **mobile-secrets-extractor** — https://github.com/davidangelos/mobile-secrets-extractor
+  A shell script that decompiles an APK (apktool + jadx) and runs gitleaks, trufflehog and ggshield
+  over the output, saving each tool's findings. For auditing apps you own or are authorized to test.
+- **RevDroid** — https://github.com/yourmemecommunity-sy/RevDroid
+  A self-hosted (Docker) static analyzer: reads the manifest, classifies permissions, decompiles,
+  finds hardcoded secrets and insecure patterns, and produces a 0-100 risk score with a PDF report.
+  Defensive/educational; analyze only apps you own or are authorized to test.
 - **android-keystore topic** — https://github.com/topics/android-keystore
   A directory of related keystore projects to explore.
 

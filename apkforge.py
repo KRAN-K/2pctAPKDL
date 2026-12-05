@@ -607,6 +607,14 @@ def gui():
     root.geometry("760x560")
     custom = {"keystore": tk.StringVar(), "alias": tk.StringVar(), "pass": tk.StringVar()}
 
+    header = tk.Frame(root)
+    header.pack(fill="x", padx=10, pady=(10, 4))
+    tk.Label(header, text="\u2692  Welcome to APK Forge", font=("Segoe UI", 15, "bold")).pack(anchor="w")
+    tk.Label(header, text="Take an APK apart, change it, and build it back \u2014 signed with one key that stays the same.",
+             font=("Segoe UI", 9)).pack(anchor="w")
+    tk.Label(header, text="New here?  1) Download tools   2) Decompile an APK   3) edit the files   4) Build + sign",
+             font=("Segoe UI", 9, "italic"), fg="#1F6FEB").pack(anchor="w", pady=(2, 0))
+
     log = scrolledtext.ScrolledText(root, height=20, font=("Consolas", 9))
     busy = tk.BooleanVar(value=False)
 
@@ -782,7 +790,7 @@ def gui():
     theme_btn = tk.Button(btns, text=labels[mode.get()], command=cycle_theme)
     theme_btn.pack(side="right", padx=3)
 
-    kv = tk.LabelFrame(root, text="Keystore viewer")
+    kv = tk.LabelFrame(root, text="Inspect & find keys (optional)")
     kv.pack(fill="x", padx=8, pady=(0, 6))
     for text, fn in [("Open keystore...", do_view_keystore),
                      ("My signing key", do_my_key),
@@ -792,7 +800,7 @@ def gui():
                      ("Helper tools...", lambda: launch(["tools"]))]:
         tk.Button(kv, text=text, command=fn).pack(side="left", padx=3, pady=3)
 
-    ks = tk.LabelFrame(root, text="Optional: use your own original keystore instead of the apkforge key")
+    ks = tk.LabelFrame(root, text="Advanced: sign with your own keystore instead of the APK Forge key")
     ks.pack(fill="x", padx=8)
     tk.Entry(ks, textvariable=custom["keystore"], width=50).grid(row=0, column=0, padx=4, pady=3)
     tk.Button(ks, text="Browse...", command=pick_ks).grid(row=0, column=1)
@@ -803,9 +811,11 @@ def gui():
     tk.Entry(ks, textvariable=custom["pass"], show="*", width=16).grid(row=1, column=0, sticky="e")
 
     log.pack(fill="both", expand=True, padx=8, pady=6)
-    write("apkforge - edit APKs and re-sign them with one consistent key.\n"
-          "Needs Java installed. First click 'Download tools'.\n"
-          f"Tools folder: {TOOLS}\nKey folder:   {HOME}\n")
+    write("Hi! This panel shows what each step is doing \u2014 you don't have to read it.\n\n"
+          "First time? Click \u201cDownload tools\u201d once. Then \u201cDecompile APK\u2026\u201d, edit the\n"
+          "files it creates, and \u201cBuild + sign folder\u2026\u201d to get your new APK.\n"
+          "Your signing key is made automatically and saved safely on this PC.\n\n"
+          f"(Java required. Tools: {TOOLS}  \u00b7  Key: {HOME})\n")
     apply_theme(root, effective_theme(mode.get()))
     if os.environ.get("APKFORGE_GUI_SELFTEST"):  # CI: build window, try both themes, close
         def selftest():
