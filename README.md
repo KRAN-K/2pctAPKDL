@@ -18,6 +18,18 @@ signed with one key that stays the same for every build.
   certificate an APK is signed with (**Signatures** in a project shows the original APK and your
   last build) and your own signing key. You can copy the details or export a certificate as `.pem`.
 - **Dark mode**: the **Theme** button cycles through System, Light and Dark.
+- **App icon**: a proper launcher icon (adaptive on Android 8+).
+
+### Certificate inspector (Keystore viewer)
+A full signing-certificate inspector, like a standalone KeyStoreViewer:
+- **Installed app…**: inspect the signing certificate of any installed app (no decompiling).
+- **APK signature…**: open an APK file and view its signers.
+- **Open keystore…**: read a `.p12`, `.pfx` or `.bks` keystore.
+- Shows **MD5, SHA-1 and SHA-256** fingerprints, validity, and **public-key** info (RSA modulus and exponent).
+- **Copy** or **Share** the details, or **export** a certificate as `.pem`.
+- **Find signing key…**: pick an APK and a keystore; it reports whether that keystore (or your own key)
+  can sign updates to the app. (A private key cannot be recovered from an APK — fingerprints only identify
+  a certificate; a matching signature alone does not prove an app is safe.)
 
 ### The key
 The original developer's private key can't be taken out of an APK.

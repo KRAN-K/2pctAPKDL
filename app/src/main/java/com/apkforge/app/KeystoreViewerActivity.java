@@ -5,6 +5,9 @@ import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
@@ -32,7 +35,7 @@ import apkforge.core.Signing;
  * Extras: "apk" = path of an APK to show right away.
  */
 public class KeystoreViewerActivity extends Activity {
-    private static final int REQ_KEYSTORE = 1, REQ_APK = 2, REQ_EXPORT_PEM = 3;
+    private static final int REQ_KEYSTORE = 1, REQ_APK = 2, REQ_EXPORT_PEM = 3, REQ_FIND_APK = 4, REQ_FIND_KS = 5;
 
     private TextView out;
     private final List<String[]> certs = new ArrayList<>(); // {label, pem}
@@ -47,9 +50,12 @@ public class KeystoreViewerActivity extends Activity {
         l.addView(Ui.buttonRow(this,
                 "Open keystore…", (Runnable) () -> pick(REQ_KEYSTORE),
                 "APK signature…", (Runnable) () -> pick(REQ_APK),
+                "Installed app…", (Runnable) this::pickInstalled,
                 "My signing key", (Runnable) this::showSigningKey,
+                "Find signing key…", (Runnable) this::findKey,
                 "Export cert…", (Runnable) this::exportCert,
-                "Copy", (Runnable) this::copy));
+                "Copy", (Runnable) this::copy,
+                "Share", (Runnable) this::share));
         out = new TextView(this);
         out.setTypeface(Typeface.MONOSPACE);
         out.setTextSize(11);
@@ -127,6 +133,60 @@ public class KeystoreViewerActivity extends Activity {
         });
     }
 
+    @SuppressWarnings("deprecation")
+    private void pickInstalled() {
+        PackageManager pm = getPackageManager();
+        java.util.List<PackageInfo> apps = pm.getInstalledPackages(0);
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        for (PackageInfo pi : apps) labels.add(pm.getApplicationLabel(pi.applicationInfo) + "\n" + pi.packageName);
+        Integer[] order = new Integer[apps.size()];
+        for (int i = 0; i < order.length; i++) order[i] = i;
+        java.util.Arrays.sort(order, (x, y) -> labels.get(x).compareToIgnoreCase(labels.get(y)));
+        String[] items = new String[order.length];
+        for (int i = 0; i < order.length; i++) items[i] = labels.get(order[i]);
+        new AlertDialog.Builder(this).setTitle("Installed app signature").setItems(items, (d, w) ->
+                showInstalled(apps.get(order[w]).packageName)).show();
+    }
+
+    @SuppressWarnings("deprecation")
+    private void showInstalled(String pkg) {
+        background(() -> {
+            PackageManager pm = getPackageManager();
+            java.util.List<X509Certificate> list = new java.util.ArrayList<>();
+            try {
+                Signature[] sigs;
+                if (android.os.Build.VERSION.SDK_INT >= 28) {
+                    PackageInfo pi = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+                    sigs = pi.signingInfo.hasMultipleSigners()
+                            ? pi.signingInfo.getApkContentsSigners()
+                            : pi.signingInfo.getSigningCertificateHistory();
+                } else {
+                    sigs = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES).signatures;
+                }
+                java.security.cert.CertificateFactory cf = java.security.cert.CertificateFactory.getInstance("X.509");
+                for (Signature sg : sigs)
+                    list.add((X509Certificate) cf.generateCertificate(
+                            new java.io.ByteArrayInputStream(sg.toByteArray())));
+            } catch (Exception e) {
+                runOnUiThread(() -> show("Error", e.toString()));
+                return;
+            }
+            StringBuilder sb = new StringBuilder("Package: " + pkg + "\n");
+            java.util.List<String[]> found = new java.util.ArrayList<>();
+            for (int i = 0; i < list.size(); i++) {
+                sb.append("\n-- Signer ").append(i + 1).append(" --\n").append(KeystoreInfo.describe(list.get(i)));
+                found.add(new String[]{pkg + " #" + (i + 1), KeystoreInfo.toPem(list.get(i))});
+            }
+            String text = sb.toString();
+            runOnUiThread(() -> { certs.clear(); certs.addAll(found); show("Installed: " + pkg, text); });
+        });
+    }
+
+    private void share() {
+        startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND).setType("text/plain")
+                .putExtra(Intent.EXTRA_TEXT, out.getText().toString()), "Share signature details"));
+    }
+
     private void showSigningKey() {
         background(() -> {
             Signing.Key k = Keys.get(this);
@@ -141,6 +201,59 @@ public class KeystoreViewerActivity extends Activity {
             String text = sb.toString();
             runOnUiThread(() -> { certs.clear(); certs.addAll(found); show("Signing key used for rebuilds", text); });
         });
+    }
+
+    // ------------------------------------------------------------ find signing key
+    private File pendingApk;
+
+    private void findKey() {
+        new AlertDialog.Builder(this).setTitle("Find signing key")
+                .setMessage("Pick an APK, then a keystore file. APK Forge checks whether that keystore "
+                        + "(and your own signing key) can sign updates to the app.\n\n"
+                        + "The private key itself can't be recovered from an APK.")
+                .setPositiveButton("Pick APK", (x, y) -> pick(REQ_FIND_APK))
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    private void matchAgainstKeystore(Uri ksUri) {
+        String name = Ui.displayName(this, ksUri);
+        EditText pw = Ui.input(this, "Keystore password (blank to skip)", true);
+        new AlertDialog.Builder(this).setTitle("Keystore: " + name).setView(pw)
+                .setPositiveButton("Check", (x, y) -> background(() -> {
+                    java.util.Set<String> target = KeystoreInfo.apkFingerprints(pendingApk);
+                    StringBuilder sb = new StringBuilder("APK: " + pendingApk.getName() + "\n");
+                    if (target.isEmpty()) { runOnUiThread(() -> show("Find signing key",
+                            "The APK has no readable signing certificate.")); return; }
+                    for (String t : target) sb.append("Signer SHA-256: ").append(t).append('\n');
+                    sb.append('\n');
+                    File tmp = new File(getCacheDir(), "match.keystore");
+                    Ui.copyFromUri(this, ksUri, tmp);
+                    String hit = null;
+                    try {
+                        KeystoreInfo.Result r = KeystoreInfo.open(tmp, pw.getText().toString().toCharArray());
+                        for (KeystoreInfo.Entry e : r.entries)
+                            for (X509Certificate c : e.chain)
+                                if (target.contains(KeystoreInfo.sha256(c))) hit = e.alias;
+                    } catch (Exception ex) {
+                        sb.append("Could not open ").append(name).append(": ").append(ex.getMessage()).append("\n\n");
+                    } finally {
+                        tmp.delete();
+                    }
+                    if (hit != null)
+                        sb.append("MATCH in ").append(name).append("  (alias: ").append(hit).append(")\n")
+                          .append("This keystore signs updates to the app in place.\n");
+                    else
+                        sb.append("No match in ").append(name).append(".\n");
+                    try {
+                        Signing.Key mine = Keys.get(this);
+                        boolean m = target.contains(KeystoreInfo.sha256(mine.chain.get(0)));
+                        sb.append("\nYour APK Forge key: ").append(m ? "MATCHES (you built this APK)" :
+                                "different. Rebuilds use it; uninstall the original app once, then updates install in place.");
+                    } catch (Exception ignored) {}
+                    String text = sb.toString();
+                    runOnUiThread(() -> show("Find signing key", text));
+                }))
+                .setNegativeButton("Cancel", null).show();
     }
 
     // ------------------------------------------------------------ actions
@@ -184,6 +297,15 @@ public class KeystoreViewerActivity extends Activity {
         Uri uri = data.getData();
         if (req == REQ_KEYSTORE) openKeystore(uri);
         else if (req == REQ_APK) showApkUri(uri);
+        else if (req == REQ_FIND_APK) {
+            background(() -> {
+                File tmp = new File(getCacheDir(), "find.apk");
+                Ui.copyFromUri(this, uri, tmp);
+                pendingApk = tmp;
+                runOnUiThread(() -> pick(REQ_FIND_KS));
+            });
+        }
+        else if (req == REQ_FIND_KS) matchAgainstKeystore(uri);
         else if (req == REQ_EXPORT_PEM && pendingPem != null) {
             try (OutputStream o = getContentResolver().openOutputStream(uri, "wt")) {
                 o.write(pendingPem.getBytes(StandardCharsets.UTF_8));

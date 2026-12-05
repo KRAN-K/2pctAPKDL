@@ -124,6 +124,16 @@ public final class KeystoreInfo {
         }
     }
 
+    /** SHA-256 fingerprint (AA:BB:..) of a certificate. */
+    public static String sha256(X509Certificate c) { return digest("SHA-256", c); }
+
+    /** Fingerprints of every signer certificate of an APK. */
+    public static java.util.Set<String> apkFingerprints(File apk) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (X509Certificate c : apkCertificates(apk)) out.add(sha256(c));
+        return out;
+    }
+
     public static String describe(X509Certificate c) {
         SimpleDateFormat f = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US);
         StringBuilder sb = new StringBuilder();
@@ -137,6 +147,7 @@ public final class KeystoreInfo {
         else if (now.before(c.getNotBefore())) sb.append("  NOT YET VALID");
         sb.append('\n');
         sb.append("Key:        ").append(keyInfo(c.getPublicKey())).append('\n');
+        sb.append(publicKeyDetail(c.getPublicKey()));
         sb.append("Signature:  ").append(c.getSigAlgName()).append('\n');
         sb.append("Version:    v").append(c.getVersion()).append('\n');
         sb.append("SHA-256:    ").append(digest("SHA-256", c)).append('\n');
@@ -166,6 +177,33 @@ public final class KeystoreInfo {
     public static String toPem(X509Certificate c) throws Exception {
         String b64 = Base64.getMimeEncoder(64, "\n".getBytes()).encodeToString(c.getEncoded());
         return "-----BEGIN CERTIFICATE-----\n" + b64 + "\n-----END CERTIFICATE-----\n";
+    }
+
+    /** Multi-line public-key detail: RSA modulus + exponent, or EC/DSA params. */
+    public static String publicKeyDetail(PublicKey k) {
+        StringBuilder sb = new StringBuilder();
+        if (k instanceof RSAPublicKey) {
+            RSAPublicKey r = (RSAPublicKey) k;
+            sb.append("Exponent:   ").append(r.getPublicExponent()).append('\n');
+            String mod = r.getModulus().toString(16).toUpperCase(Locale.ROOT);
+            sb.append("Modulus:    ").append(wrap(mod, 56, "            ")).append('\n');
+        } else if (k instanceof ECPublicKey) {
+            ECPublicKey e = (ECPublicKey) k;
+            sb.append("EC point X: ").append(e.getW().getAffineX().toString(16).toUpperCase(Locale.ROOT)).append('\n');
+            sb.append("EC point Y: ").append(e.getW().getAffineY().toString(16).toUpperCase(Locale.ROOT)).append('\n');
+        } else if (k instanceof DSAPublicKey) {
+            sb.append("DSA Y:      ").append(((DSAPublicKey) k).getY().toString(16).toUpperCase(Locale.ROOT)).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String wrap(String s, int width, String indent) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < s.length(); i += width) {
+            if (i > 0) sb.append('\n').append(indent);
+            sb.append(s, i, Math.min(s.length(), i + width));
+        }
+        return sb.toString();
     }
 
     static String keyInfo(PublicKey k) {
