@@ -38,6 +38,17 @@ In the window, the **Keystore viewer** row has **Open keystore**, **My signing k
 The viewer reads JKS, PKCS12 (.p12/.pfx) and JCEKS. It shows aliases, owner, issuer, validity,
 key type and size, and SHA-256, SHA-1 and MD5 fingerprints.
 
+## Certificate inspector
+- `apkforge.py keystore FILE --storepass PW` — list every entry with MD5/SHA-1/SHA-256 and RSA modulus/exponent.
+- `apkforge.py certs APK` — show who signed an APK.
+- `apkforge.py findkey APK --search DIR` — scan a folder of your keystores for the one that signed APK.
+- `apkforge.py framework APK` — install a framework APK so apktool can decode system apps.
+In the window these are the **Keystore viewer** row: Open keystore, My signing key, Find signing key, Export certificate.
+Fingerprints identify a signing certificate; they are not APK checksums, and a matching signature alone does not prove an app is safe.
+
+## App icon
+The window and the built `apkforge.exe` use a bundled icon (`apkforge.ico`).
+
 ## Dark mode
 The **Theme** button (top right) cycles through System, Light and Dark. System follows the
 Windows app-mode setting. Your choice is saved in `~/.apkforge/ui.json`.

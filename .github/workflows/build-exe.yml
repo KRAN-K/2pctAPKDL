@@ -22,7 +22,7 @@ jobs:
       - name: Build apkforge.exe
         run: |
           pip install pyinstaller
-          pyinstaller --onefile --name apkforge --clean apkforge.py
+          pyinstaller --onefile --name apkforge --clean --icon apkforge.ico --add-data "apkforge.ico;." apkforge.py
 
       - name: Smoke test (help, download tools, create a test key)
         shell: bash

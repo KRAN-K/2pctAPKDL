@@ -24,6 +24,8 @@ Commands
   sign APK [-o OUT.apk]      sign an existing APK with your key
   info APK                   show signing certificate of an APK (short)
   certs APK                  full certificate details of an APK's signer(s)
+  findkey APK --search DIR   find which of your keystores signed APK (matches the certificate)
+  framework APK              install a framework APK so apktool can decode system apps
   keystore FILE              keystore viewer: list every entry with full details
                              (--storepass PW, --export-pem OUT.pem [--alias A])
   key                        show your key's fingerprint
@@ -274,6 +276,63 @@ def cmd_keystore(args):
             "Give the password with --storepass.")
 
 
+def keystore_fingerprints(ks, password):
+    """Return {sha256_fingerprint: 'alias'} for every cert in a keystore (public part, no key password needed)."""
+    out = {}
+    for pw in ([password] if password else []) + ["", "changeit"]:
+        r = subprocess.run(["keytool", "-list", "-v", "-keystore", str(ks)] + (["-storepass", pw] if pw else []),
+                           input="\n", capture_output=True, text=True)
+        if r.returncode == 0 or "SHA256:" in r.stdout:
+            alias = "?"
+            for line in r.stdout.splitlines():
+                line = line.strip()
+                if line.startswith("Alias name:"):
+                    alias = line.split(":", 1)[1].strip()
+                elif line.startswith("SHA256:"):
+                    out[line.split(":", 1)[1].replace(" ", "").upper()] = alias
+            if out:
+                return out
+    return out
+
+
+def cmd_findkey(args):
+    apk = Path(args.apk)
+    if not apk.exists():
+        die(f"no such file: {apk}")
+    target = (cert_fingerprint(apk) or "").replace(":", "").upper()
+    if not target:
+        die("could not read the APK's signing certificate (is it signed?)")
+    print(f"APK signer SHA-256: {target}\n")
+    search = Path(args.search or ".")
+    exts = {".jks", ".keystore", ".p12", ".pfx", ".bks", ".jceks"}
+    stores = [f for f in search.rglob("*") if f.is_file() and f.suffix.lower() in exts]
+    if not stores:
+        die(f"no keystore files under {search}")
+    print(f"Scanning {len(stores)} keystore(s) under {search} ...")
+    matches = []
+    for ks in stores:
+        fps = keystore_fingerprints(ks, args.storepass)
+        for fp, alias in fps.items():
+            if fp.replace(":", "") == target:
+                matches.append((ks, alias))
+                print(f"  MATCH  {ks}  (alias: {alias})")
+    print()
+    if matches:
+        ks, alias = matches[0]
+        print(f"Found the signing key. Rebuild with the SAME key so updates install in place:\n"
+              f'  python apkforge.py build YOUR_PROJECT --keystore "{ks}" --alias "{alias}"')
+    else:
+        print("No matching keystore found. The private key cannot be recovered from the APK itself.\n"
+              "Sign rebuilds with your own apkforge key instead (uninstall the original once):\n"
+              "  python apkforge.py build YOUR_PROJECT")
+
+
+def cmd_framework(args):
+    """Install a framework APK so apktool can decode apps that depend on it (system apps)."""
+    run(apktool_cmd() + ["if", args.apk])
+    print("Framework installed. You can now decompile apps that use it.")
+
+
 def cmd_certs(args):
     apk = Path(args.apk)
     if not apk.exists():
@@ -464,6 +523,12 @@ def gui():
 
     root = tk.Tk()
     root.title("apkforge - APK decompile / rebuild / sign")
+    try:
+        _icon = (Path(getattr(sys, "_MEIPASS", HERE)) / "apkforge.ico")
+        if _icon.exists():
+            root.iconbitmap(default=str(_icon))
+    except Exception:
+        pass
     root.geometry("760x560")
     custom = {"keystore": tk.StringVar(), "alias": tk.StringVar(), "pass": tk.StringVar()}
 
@@ -575,6 +640,19 @@ def gui():
         a = ["keystore", f, "--export-pem", out] + (["--alias", alias] if alias else [])
         launch(a, {"APKFORGE_VIEW_PASS": pw})
 
+    def do_findkey():
+        f = filedialog.askopenfilename(title="Find signing key - pick the APK",
+                                       filetypes=[("APK", "*.apk"), ("All", "*.*")])
+        if not f:
+            return
+        d = filedialog.askdirectory(title="Folder to scan for your keystores")
+        if not d:
+            return
+        pw = simpledialog.askstring("Password", "Keystore password to try (blank to skip):",
+                                    show="*", parent=root) or ""
+        a = ["findkey", f, "--search", d] + (["--storepass", pw] if pw else [])
+        launch(a)
+
     def do_my_key():
         cfg = load_cfg()
         if custom["keystore"].get():
@@ -616,6 +694,7 @@ def gui():
     kv.pack(fill="x", padx=8, pady=(0, 6))
     for text, fn in [("Open keystore...", do_view_keystore),
                      ("My signing key", do_my_key),
+                     ("Find signing key...", do_findkey),
                      ("Export certificate (.pem)...", do_export_cert)]:
         tk.Button(kv, text=text, command=fn).pack(side="left", padx=3, pady=3)
 
@@ -682,6 +761,14 @@ def main():
     v.add_argument("--storepass"); v.add_argument("--alias"); v.add_argument("--export-pem")
     v.set_defaults(fn=cmd_keystore)
     c = sub.add_parser("certs"); c.add_argument("apk"); c.set_defaults(fn=cmd_certs)
+
+    fk = sub.add_parser("findkey", help="locate which keystore signed an APK")
+    fk.add_argument("apk"); fk.add_argument("--search", help="folder to scan (default: current)")
+    fk.add_argument("--storepass", help="password to try on the keystores")
+    fk.set_defaults(fn=cmd_findkey)
+
+    fw = sub.add_parser("framework", help="install a framework APK for apktool")
+    fw.add_argument("apk"); fw.set_defaults(fn=cmd_framework)
 
     i = sub.add_parser("info"); i.add_argument("apk")
     i.set_defaults(fn=lambda a: info_apk(a.apk))
