@@ -1,0 +1,47 @@
+name: Build Windows exe
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build apkforge.exe
+        run: |
+          pip install pyinstaller
+          pyinstaller --onefile --name apkforge --clean apkforge.py
+
+      - name: Smoke test (help, download tools, create a test key)
+        shell: bash
+        env:
+          APKFORGE_HOME: ${{ runner.temp }}/apkforge-test-home
+          APKFORGE_PASS: ci-test-only
+        run: |
+          ./dist/apkforge.exe --help
+          ./dist/apkforge.exe setup
+          ./dist/apkforge.exe keygen
+          ./dist/apkforge.exe key
+
+      - name: Package
+        shell: bash
+        run: |
+          cp README.md dist/
+          ls -la dist dist/tools
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apkforge-windows
+          path: |
+            dist/apkforge.exe
+            dist/tools/
+            dist/README.md
