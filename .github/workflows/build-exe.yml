@@ -3,6 +3,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write   # to publish the exe as a GitHub Release asset
+
 jobs:
   exe:
     runs-on: windows-latest
@@ -55,3 +58,15 @@ jobs:
             dist/apkforge.exe
             dist/tools/
             dist/README.md
+
+      - name: Publish to release "apkforge-windows-latest"
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir pkg && cp -r dist/apkforge.exe dist/tools dist/README.md pkg/
+          (cd pkg && 7z a -tzip ../apkforge-windows.zip . > /dev/null)
+          gh release delete apkforge-windows-latest -y --cleanup-tag || true
+          gh release create apkforge-windows-latest apkforge-windows.zip --target "$GITHUB_SHA" --prerelease \
+            --title "apkforge (Windows) - latest build" \
+            --notes "apkforge.exe + tools. Needs Java 11+. Built from ${GITHUB_SHA::7} on the apkforge-windows branch."
