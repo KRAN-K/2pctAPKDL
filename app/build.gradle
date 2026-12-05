@@ -31,7 +31,7 @@ android {
             // Persistent release key when provided (same key every build => installs as update),
             // otherwise the debug key so the APK still installs directly.
             def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
-            signingConfig (ksPath != null && !ksPath.isEmpty()) ? signingConfigs.release : signingConfigs.debug
+            signingConfig = (ksPath != null && !ksPath.isEmpty()) ? signingConfigs.release : signingConfigs.debug
         }
     }
 
