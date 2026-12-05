@@ -1,0 +1,29 @@
+# APK breakdown & keystore toolkit — resources
+
+Tools that help take an APK apart, inspect signing, and audit secrets. Use them only on apps
+you own or are authorized to test. Fingerprints identify a signing certificate — they are not
+APK checksums, and a matching signature alone does not prove an app is safe.
+
+## Built in to apkforge
+- **decompile / build** — apktool-based unpack, edit, rebuild (full resource decode on desktop).
+- **sign** — re-sign with one consistent key (uber-apk-signer / apksigner).
+- **keystore / certs / findkey** — certificate inspector: MD5 / SHA-1 / SHA-256, RSA modulus,
+  and locate which of your keystores signed an APK.
+- **androidkeystore** — decrypt an AndroidKeyStore blob from your own rooted device
+  (nelenkov/keystore-decryptor, Apache-2.0). Not an APK signing key.
+
+## External tools you can add
+- **apk_api_key_extractor** — https://github.com/alessandrodd/apk_api_key_extractor
+  Finds API keys hardcoded in an APK (string resources, manifest, Java and native code).
+  Good for auditing your own app for leaked secrets. Needs Python 3 + Java:
+  `git clone --recursive https://github.com/alessandrodd/apk_api_key_extractor && pip3 install -r requirements.txt`
+- **DeStringCare** — https://github.com/DainisGorbunovs/DeStringCare
+  Recovers StringCare-obfuscated strings from an APK. Needs Python 3:
+  `pip install destringcare` then `destringcare your.apk`.
+  (Its `twofish` dependency may need a C compiler; on Windows use WSL or a prebuilt wheel.)
+- **android-keystore topic** — https://github.com/topics/android-keystore
+  A directory of related keystore projects to explore.
+
+## Not included
+- **KaraZajac/Keystore_Decrypter** ("MFKeys Decrypt") is a **Flipper Zero** SubGhz keystore tool,
+  not an Android/APK tool, so it is not part of this toolkit.

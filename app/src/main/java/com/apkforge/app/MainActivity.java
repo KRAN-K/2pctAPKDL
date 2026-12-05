@@ -46,6 +46,7 @@ public class MainActivity extends Activity {
                 "Installed app", (Runnable) this::pickInstalled,
                 "Signing key", (Runnable) this::keyDialog,
                 "Keystore viewer", (Runnable) () -> startActivity(new Intent(this, KeystoreViewerActivity.class)),
+                "Helper tools", (Runnable) this::showTools,
                 Ui.themeLabel(this), (Runnable) this::cycleTheme));
         keyInfo = Ui.text(this, "");
         root.addView(keyInfo);
@@ -106,6 +107,25 @@ public class MainActivity extends Activity {
             final String t = s;
             runOnUiThread(() -> keyInfo.setText(t));
         }).start();
+    }
+
+    private void showTools() {
+        StringBuilder sb = new StringBuilder();
+        try (java.io.BufferedReader r = new java.io.BufferedReader(
+                new java.io.InputStreamReader(getAssets().open("RESOURCES.md")))) {
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line).append('\n');
+        } catch (Exception e) {
+            sb.append("Could not load resources: ").append(e);
+        }
+        android.widget.TextView tv = Ui.text(this, sb.toString());
+        tv.setTextSize(12);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        int pad = Ui.dp(this, 12);
+        sv.setPadding(pad, pad, pad, pad);
+        sv.addView(tv);
+        new AlertDialog.Builder(this).setTitle("Helper tools for breaking down APKs")
+                .setView(sv).setPositiveButton("Close", null).show();
     }
 
     /** System -> Light -> Dark -> System. */
