@@ -22,7 +22,10 @@ Commands
   decompile APK [-o DIR]     decode APK to an editable folder (smali, res, xml)
   build DIR [-o OUT.apk]     rebuild folder -> zipalign -> sign -> verify
   sign APK [-o OUT.apk]      sign an existing APK with your key
-  info APK                   show signing certificate of an APK
+  info APK                   show signing certificate of an APK (short)
+  certs APK                  full certificate details of an APK's signer(s)
+  keystore FILE              keystore viewer: list every entry with full details
+                             (--storepass PW, --export-pem OUT.pem [--alias A])
   key                        show your key's fingerprint
 
 Options for build/sign: --keystore FILE --alias NAME --storepass PW --keypass PW
@@ -230,6 +233,64 @@ def show_key(args):
     print(f"  keystore: {cfg['keystore']}")
 
 
+# ---------------------------------------------------------------- keystore viewer
+def _pw_args(pw):
+    return ["-storepass", pw] if pw else []
+
+
+def cmd_keystore(args):
+    ks = Path(args.file)
+    if not ks.exists():
+        die(f"no such file: {ks}")
+    need("keytool")
+    pw = args.storepass if args.storepass is not None else os.environ.get("APKFORGE_VIEW_PASS", "")
+    with open(ks, "rb") as f:
+        magic = f.read(4)
+    fmt = {b"\xfe\xed\xfe\xed": "JKS", b"\xce\xce\xce\xce": "JCEKS"}.get(magic,
+          "PKCS12" if magic[:1] == b"\x30" else "unknown (BKS?)")
+    print(f"Keystore: {ks}\nFormat:   {fmt}\n")
+    if args.export_pem:
+        cmd = ["keytool", "-exportcert", "-rfc", "-keystore", str(ks), "-file", args.export_pem] + _pw_args(pw)
+        if args.alias:
+            cmd += ["-alias", args.alias]
+        r = subprocess.run(cmd, input="\n", capture_output=True, text=True)
+        print((r.stdout + r.stderr).replace("Enter keystore password:", "").strip())
+        if r.returncode != 0:
+            die("export failed (wrong password or alias? use --alias when there are several entries)")
+        print(f"Exported certificate (public part only) to {args.export_pem}")
+        return
+    # Empty password: keytool still lists JKS (unverified); PKCS12 needs the password.
+    r = subprocess.run(["keytool", "-list", "-v", "-keystore", str(ks)] + _pw_args(pw),
+                       input="\n", capture_output=True, text=True)
+    out = (r.stdout + r.stderr).replace("Enter keystore password:", "").strip()
+    if r.returncode != 0:
+        # keytool dumps a Java stack trace; keep only its one-line message
+        msg = [l for l in out.splitlines() if l.startswith("keytool error")]
+        print(msg[0] if msg else out.splitlines()[0] if out else "")
+    else:
+        print(out)
+    if r.returncode != 0:
+        die("could not open keystore (wrong or missing password, or unsupported type). "
+            "Give the password with --storepass.")
+
+
+def cmd_certs(args):
+    apk = Path(args.apk)
+    if not apk.exists():
+        die(f"no such file: {apk}")
+    apksigner = shutil.which("apksigner")
+    uber = jar("uber-apk-signer.jar")
+    if apksigner:
+        run([apksigner, "verify", "-v", "--print-certs", apk])
+    elif uber:
+        run([need("java"), "-jar", uber, "-a", apk, "--onlyVerify", "--verbose"])
+    print("\n--- certificate details (keytool) ---")
+    r = subprocess.run(["keytool", "-printcert", "-jarfile", str(apk)], capture_output=True, text=True)
+    text = (r.stdout + r.stderr).strip()
+    print(text if "Owner" in text else
+          "(no v1 signature: keytool can't read v2/v3-only APKs; see the verifier output above)")
+
+
 # ---------------------------------------------------------------- commands
 def cmd_setup(args):
     TOOLS.mkdir(parents=True, exist_ok=True)
@@ -291,6 +352,104 @@ def cmd_sign(args):
     strip_signature(apk, stripped)
     sign(stripped, out, key)
     stripped.unlink(missing_ok=True)
+
+
+# ---------------------------------------------------------------- theme
+THEMES = {
+    "light": {"bg": "#f3f3f3", "fg": "#1e1e1e", "field": "#ffffff", "button": "#e1e1e1",
+              "active": "#d0d0d0", "select": "#0078d4", "selfg": "#ffffff", "log": "#ffffff"},
+    "dark": {"bg": "#202124", "fg": "#e8eaed", "field": "#2d2e31", "button": "#3c4043",
+             "active": "#4a4f55", "select": "#3d6fb4", "selfg": "#ffffff", "log": "#17181a"},
+}
+UI_PREFS = HOME / "ui.json"
+
+
+def ui_mode():
+    try:
+        return json.loads(UI_PREFS.read_text()).get("theme", "system")
+    except Exception:
+        return "system"
+
+
+def set_ui_mode(mode):
+    HOME.mkdir(parents=True, exist_ok=True)
+    UI_PREFS.write_text(json.dumps({"theme": mode}))
+
+
+def system_is_dark():
+    """Windows: 'Choose your app mode'; macOS: AppleInterfaceStyle; else light."""
+    try:
+        if os.name == "nt":
+            import winreg
+            k = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                               r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+            return winreg.QueryValueEx(k, "AppsUseLightTheme")[0] == 0
+        if sys.platform == "darwin":
+            r = subprocess.run(["defaults", "read", "-g", "AppleInterfaceStyle"],
+                               capture_output=True, text=True)
+            return "dark" in r.stdout.lower()
+    except Exception:
+        pass
+    return False
+
+
+def effective_theme(mode=None):
+    mode = mode or ui_mode()
+    if mode == "system":
+        return "dark" if system_is_dark() else "light"
+    return mode
+
+
+def dark_title_bar(root, dark):
+    """Ask Windows 10/11 to draw a dark window title bar."""
+    if os.name != "nt":
+        return
+    try:
+        import ctypes
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        val = ctypes.c_int(1 if dark else 0)
+        for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (new, old builds)
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(val), 4) == 0:
+                break
+    except Exception:
+        pass
+
+
+def apply_theme(root, name):
+    import tkinter as tk
+    c = THEMES[name]
+    root.configure(bg=c["bg"])
+
+    def walk(w):
+        cls = w.winfo_class()
+        try:
+            if cls in ("Frame", "Toplevel"):
+                w.configure(bg=c["bg"])
+            elif cls == "Labelframe":
+                w.configure(bg=c["bg"], fg=c["fg"])
+            elif cls == "Label":
+                w.configure(bg=c["bg"], fg=c["fg"])
+            elif cls == "Button":
+                w.configure(bg=c["button"], fg=c["fg"], activebackground=c["active"],
+                            activeforeground=c["fg"], highlightbackground=c["bg"])
+            elif cls == "Entry":
+                w.configure(bg=c["field"], fg=c["fg"], insertbackground=c["fg"],
+                            selectbackground=c["select"], selectforeground=c["selfg"],
+                            highlightbackground=c["bg"], disabledbackground=c["bg"])
+            elif cls == "Text":
+                w.configure(bg=c["log"], fg=c["fg"], insertbackground=c["fg"],
+                            selectbackground=c["select"], selectforeground=c["selfg"],
+                            highlightbackground=c["bg"])
+            elif cls == "Scrollbar":
+                w.configure(bg=c["button"], troughcolor=c["bg"], activebackground=c["active"])
+        except tk.TclError:
+            pass
+        for k in w.winfo_children():
+            walk(k)
+
+    walk(root)
+    dark_title_bar(root, name == "dark")
 
 
 def self_cmd():
@@ -384,7 +543,46 @@ def gui():
     def do_info():
         f = filedialog.askopenfilename(filetypes=[("APK", "*.apk")])
         if f:
-            launch(["info", f])
+            launch(["certs", f])
+
+    def do_view_keystore():
+        f = filedialog.askopenfilename(title="Keystore viewer - pick a keystore",
+                                       filetypes=[("Keystores", "*.jks *.keystore *.p12 *.pfx *.bks *.jceks"),
+                                                  ("All", "*.*")])
+        if not f:
+            return
+        pw = simpledialog.askstring("Keystore password",
+                                    "Password (leave blank to list a JKS without checking):",
+                                    show="*", parent=root)
+        if pw is None:
+            return
+        launch(["keystore", f], {"APKFORGE_VIEW_PASS": pw})
+
+    def do_export_cert():
+        f = filedialog.askopenfilename(title="Export certificate from keystore",
+                                       filetypes=[("Keystores", "*.jks *.keystore *.p12 *.pfx *.bks *.jceks"),
+                                                  ("All", "*.*")])
+        if not f:
+            return
+        pw = simpledialog.askstring("Keystore password", "Password:", show="*", parent=root)
+        if pw is None:
+            return
+        alias = simpledialog.askstring("Alias", "Alias (blank if the keystore has one entry):", parent=root) or ""
+        out = filedialog.asksaveasfilename(defaultextension=".pem", initialfile=(alias or "certificate") + ".pem",
+                                           filetypes=[("PEM certificate", "*.pem")])
+        if not out:
+            return
+        a = ["keystore", f, "--export-pem", out] + (["--alias", alias] if alias else [])
+        launch(a, {"APKFORGE_VIEW_PASS": pw})
+
+    def do_my_key():
+        cfg = load_cfg()
+        if custom["keystore"].get():
+            launch(["keystore", custom["keystore"].get()], {"APKFORGE_VIEW_PASS": custom["pass"].get()})
+        elif cfg:
+            launch(["keystore", cfg["keystore"]], {"APKFORGE_VIEW_PASS": cfg["storepass"]})
+        else:
+            messagebox.showinfo("apkforge", "No key yet - it is created on your first build.")
 
     def pick_ks():
         f = filedialog.askopenfilename(filetypes=[("Keystore", "*.jks *.keystore *.p12 *.pfx"),
@@ -398,9 +596,28 @@ def gui():
                      ("2. Decompile APK...", do_decompile),
                      ("3. Build + sign folder...", do_build),
                      ("Re-sign APK...", do_sign),
-                     ("Show APK signer...", do_info),
-                     ("Show my key", lambda: launch(["key"]))]:
+                     ("APK certificate...", do_info)]:
         tk.Button(btns, text=text, command=fn).pack(side="left", padx=3)
+
+    mode = tk.StringVar(value=ui_mode())
+    labels = {"system": "Theme: System", "light": "Theme: Light", "dark": "Theme: Dark"}
+
+    def cycle_theme():
+        nxt = {"system": "light", "light": "dark", "dark": "system"}[mode.get()]
+        mode.set(nxt)
+        set_ui_mode(nxt)
+        theme_btn.configure(text=labels[nxt])
+        apply_theme(root, effective_theme(nxt))
+
+    theme_btn = tk.Button(btns, text=labels[mode.get()], command=cycle_theme)
+    theme_btn.pack(side="right", padx=3)
+
+    kv = tk.LabelFrame(root, text="Keystore viewer")
+    kv.pack(fill="x", padx=8, pady=(0, 6))
+    for text, fn in [("Open keystore...", do_view_keystore),
+                     ("My signing key", do_my_key),
+                     ("Export certificate (.pem)...", do_export_cert)]:
+        tk.Button(kv, text=text, command=fn).pack(side="left", padx=3, pady=3)
 
     ks = tk.LabelFrame(root, text="Optional: use your own original keystore instead of the apkforge key")
     ks.pack(fill="x", padx=8)
@@ -416,6 +633,16 @@ def gui():
     write("apkforge - edit APKs and re-sign them with one consistent key.\n"
           "Needs Java installed. First click 'Download tools'.\n"
           f"Tools folder: {TOOLS}\nKey folder:   {HOME}\n")
+    apply_theme(root, effective_theme(mode.get()))
+    if os.environ.get("APKFORGE_GUI_SELFTEST"):  # CI: build window, try both themes, close
+        def selftest():
+            apply_theme(root, "dark")
+            assert root.cget("bg") == THEMES["dark"]["bg"]
+            apply_theme(root, "light")
+            assert root.cget("bg") == THEMES["light"]["bg"]
+            print(f"GUI selftest OK (system theme: {effective_theme('system')})")
+            root.destroy()
+        root.after(800, selftest)
     root.mainloop()
 
 
@@ -450,6 +677,11 @@ def main():
 
     s = sub.add_parser("sign"); s.add_argument("apk"); s.add_argument("-o", "--output")
     keyopts(s); s.set_defaults(fn=cmd_sign)
+
+    v = sub.add_parser("keystore", help="keystore viewer"); v.add_argument("file")
+    v.add_argument("--storepass"); v.add_argument("--alias"); v.add_argument("--export-pem")
+    v.set_defaults(fn=cmd_keystore)
+    c = sub.add_parser("certs"); c.add_argument("apk"); c.set_defaults(fn=cmd_certs)
 
     i = sub.add_parser("info"); i.add_argument("apk")
     i.set_defaults(fn=lambda a: info_apk(a.apk))

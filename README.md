@@ -27,6 +27,21 @@ On Windows, use `apkforge.bat` the same way, for example `apkforge setup`.
     python apkforge.py build MyApp -o MyApp-mod.apk
     python apkforge.py info MyApp-mod.apk         # shows the signer fingerprint
 
+## Keystore viewer
+In the window, the **Keystore viewer** row has **Open keystore**, **My signing key** and
+**Export certificate (.pem)**. From the command line:
+
+    python apkforge.py keystore my.jks --storepass PASSWORD     # list every entry, with full details
+    python apkforge.py keystore my.p12 --storepass PW --export-pem cert.pem [--alias NAME]
+    python apkforge.py certs MyApp-mod.apk                       # who signed an APK
+
+The viewer reads JKS, PKCS12 (.p12/.pfx) and JCEKS. It shows aliases, owner, issuer, validity,
+key type and size, and SHA-256, SHA-1 and MD5 fingerprints.
+
+## Dark mode
+The **Theme** button (top right) cycles through System, Light and Dark. System follows the
+Windows app-mode setting. Your choice is saved in `~/.apkforge/ui.json`.
+
 ## About "same key"
 The original developer's private key can't be extracted from an APK.
 - You have the original keystore: `build MyApp --keystore my.jks`, and the rebuild installs over the original.
