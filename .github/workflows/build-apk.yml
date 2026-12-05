@@ -16,8 +16,29 @@ jobs:
           distribution: temurin
           java-version: 17
       # ubuntu-latest already ships the Android SDK (ANDROID_HOME); Gradle fetches the platform it needs.
+      - name: Decode persistent signing keystore (if configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > "$GITHUB_WORKSPACE/app-release.jks"
+            echo "ANDROID_KEYSTORE_PATH=$GITHUB_WORKSPACE/app-release.jks" >> "$GITHUB_ENV"
+            echo "Signing with the persistent release key."
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret set; signing with the debug key."
+            echo "Run the 'Generate Android keystore' workflow once for a stable key."
+          fi
+
       - name: Build
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace --no-daemon
+
+      - name: Cleanup keystore
+        if: always()
+        run: rm -f "$GITHUB_WORKSPACE/app-release.jks"
       - uses: actions/upload-artifact@v4
         with:
           name: APKForge

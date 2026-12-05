@@ -12,11 +12,26 @@ android {
         versionName '1.0'
     }
 
+    signingConfigs {
+        release {
+            // Populated from env vars in CI (decoded from repo secrets). Empty locally -> debug fallback.
+            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            if (ksPath != null && !ksPath.isEmpty()) {
+                storeFile file(ksPath)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             minifyEnabled false
-            // Signed with the debug key so the release APK installs directly.
-            signingConfig signingConfigs.debug
+            // Persistent release key when provided (same key every build => installs as update),
+            // otherwise the debug key so the APK still installs directly.
+            def ksPath = System.getenv("ANDROID_KEYSTORE_PATH")
+            signingConfig (ksPath != null && !ksPath.isEmpty()) ? signingConfigs.release : signingConfigs.debug
         }
     }
 

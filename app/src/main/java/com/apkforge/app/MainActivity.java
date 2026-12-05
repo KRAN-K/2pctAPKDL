@@ -39,8 +39,12 @@ public class MainActivity extends Activity {
         Ui.applyTheme(this);
         super.onCreate(b);
         LinearLayout root = Ui.vertical(this);
-        root.addView(Ui.text(this, "Decompile an APK, edit its smali code and files, then rebuild it "
-                + "signed with ONE key that stays the same for every build."));
+        TextView welcome = Ui.text(this, "\uD83D\uDC4B Welcome to APK Forge\n\n"
+                + "Take an app apart, change it, and build it back \u2014 signed with one key that stays the "
+                + "same every time, so your edits install as updates.\n\n"
+                + "Start below: open an APK or pick an installed app.");
+        welcome.setTextSize(15);
+        root.addView(welcome);
         root.addView(Ui.buttonRow(this,
                 "Open APK file", (Runnable) this::openApk,
                 "Installed app", (Runnable) this::pickInstalled,
@@ -50,15 +54,16 @@ public class MainActivity extends Activity {
                 Ui.themeLabel(this), (Runnable) this::cycleTheme));
         keyInfo = Ui.text(this, "");
         root.addView(keyInfo);
-        TextView h = Ui.text(this, "Projects (tap to open, long-press to delete):");
+        TextView h = Ui.text(this, "Your projects  (tap to open · long-press to delete)");
         h.setTextSize(16);
         root.addView(h);
 
         ListView list = new ListView(this);
         adapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, new ArrayList<>());
         list.setAdapter(adapter);
-        list.setOnItemClickListener((p, v, pos, id) -> openProject(projects.get(pos)));
+        list.setOnItemClickListener((p, v, pos, id) -> { if (pos < projects.size()) openProject(projects.get(pos)); });
         list.setOnItemLongClickListener((p, v, pos, id) -> {
+            if (pos >= projects.size()) return true;
             File d = projects.get(pos);
             new AlertDialog.Builder(this).setTitle("Delete project?").setMessage(d.getName())
                     .setPositiveButton("Delete", (x, y) -> { ApkProject.deleteTree(d); refresh(); })
@@ -71,7 +76,29 @@ public class MainActivity extends Activity {
         Intent in = getIntent();
         if (b == null && in != null && Intent.ACTION_VIEW.equals(in.getAction()) && in.getData() != null) {
             decompileUri(in.getData());
+        } else if (b == null) {
+            maybeWelcome();
         }
+    }
+
+    /** Friendly one-time intro with the basic steps. */
+    private void maybeWelcome() {
+        android.content.SharedPreferences p = getSharedPreferences("ui", MODE_PRIVATE);
+        if (p.getBoolean("welcomed", false)) return;
+        p.edit().putBoolean("welcomed", true).apply();
+        new AlertDialog.Builder(this)
+                .setTitle("Welcome to APK Forge \uD83D\uDC4B")
+                .setMessage("Here's the idea in four steps:\n\n"
+                        + "1.  Open an APK, or pick an installed app.\n"
+                        + "2.  Browse and edit its files (code, text, images).\n"
+                        + "3.  Tap Build + sign to make your new APK.\n"
+                        + "4.  Install it.\n\n"
+                        + "APK Forge creates one signing key for you automatically. Tip: open "
+                        + "Signing key \u2192 Export backup and keep it safe, so you never lose it.\n\n"
+                        + "Please only modify apps you own or are allowed to.")
+                .setPositiveButton("Let's go", null)
+                .setNeutralButton("Set up my key", (d, w) -> keyDialog())
+                .show();
     }
 
     @Override
@@ -92,6 +119,8 @@ public class MainActivity extends Activity {
                 adapter.add(d.getName());
             }
         }
+        if (projects.isEmpty())
+            adapter.add("No projects yet — tap “Open APK file” or “Installed app” above to begin.");
     }
 
     private void updateKeyInfo() {
