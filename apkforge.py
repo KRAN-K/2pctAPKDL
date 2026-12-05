@@ -418,6 +418,14 @@ def cmd_certs(args):
 
 
 # ---------------------------------------------------------------- commands
+def cmd_tools(args):
+    """Print the curated list of APK-breakdown / keystore helper tools."""
+    rf = HERE / "RESOURCES.md"
+    if not rf.exists():
+        rf = Path(getattr(sys, "_MEIPASS", HERE)) / "RESOURCES.md"
+    print(rf.read_text() if rf.exists() else "RESOURCES.md not found next to apkforge.")
+
+
 def cmd_setup(args):
     TOOLS.mkdir(parents=True, exist_ok=True)
     for name, url in DOWNLOADS.items():
@@ -780,7 +788,8 @@ def gui():
                      ("My signing key", do_my_key),
                      ("Find signing key...", do_findkey),
                      ("Export certificate (.pem)...", do_export_cert),
-                     ("Android keystore (root)...", do_android_keystore)]:
+                     ("Android keystore (root)...", do_android_keystore),
+                     ("Helper tools...", lambda: launch(["tools"]))]:
         tk.Button(kv, text=text, command=fn).pack(side="left", padx=3, pady=3)
 
     ks = tk.LabelFrame(root, text="Optional: use your own original keystore instead of the apkforge key")
@@ -827,6 +836,7 @@ def main():
         sp.add_argument("--keypass")
 
     sub.add_parser("setup").set_defaults(fn=cmd_setup)
+    sub.add_parser("tools", help="list helper tools for breaking down APKs").set_defaults(fn=cmd_tools)
     k = sub.add_parser("keygen"); k.add_argument("--storepass"); k.add_argument("--dname")
     k.set_defaults(fn=keygen)
     sub.add_parser("key").set_defaults(fn=show_key)
