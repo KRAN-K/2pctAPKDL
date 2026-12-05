@@ -22,7 +22,7 @@ import apkforge.core.ApkProject;
 import apkforge.core.Signing;
 
 public class MainActivity extends Activity {
-    private static final int REQ_OPEN_APK = 1, REQ_EXPORT_KEY = 2, REQ_IMPORT_KEY = 3;
+    private static final int REQ_OPEN_APK = 1, REQ_EXPORT_KEY = 2, REQ_IMPORT_KEY = 3, REQ_IMPORT_ZIP = 4;
 
     private final List<File> projects = new ArrayList<>();
     private ArrayAdapter<String> adapter;
@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
         root.addView(Ui.buttonRow(this,
                 "Open APK file", (Runnable) this::openApk,
                 "Installed app", (Runnable) this::pickInstalled,
+                "Import edited .zip", (Runnable) this::importZip,
                 "Signing key", (Runnable) this::keyDialog,
                 "Keystore viewer", (Runnable) () -> startActivity(new Intent(this, KeystoreViewerActivity.class)),
                 "Helper tools", (Runnable) this::showTools,
@@ -197,6 +198,23 @@ public class MainActivity extends Activity {
         }, () -> { refresh(); openProject(dir); });
     }
 
+    /** Import an edited project zip (from an AI / another machine) and open it, ready to build. */
+    private void importZip() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+        startActivityForResult(i, REQ_IMPORT_ZIP);
+    }
+
+    private void importZipUri(Uri uri) {
+        String name = Ui.displayName(this, uri);
+        File dir = newProjectDir(name.replaceAll("(?i)\\.zip$", "") + "-edited");
+        Work.run(this, "Importing " + name, log -> {
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new java.io.IOException("Cannot read " + name);
+                apkforge.core.ApkProject.importZip(in, dir, log);
+            }
+        }, () -> { refresh(); openProject(dir); });
+    }
+
     private void pickInstalled() {
         PackageManager pm = getPackageManager();
         List<ApplicationInfo> apps = new ArrayList<>();
@@ -288,6 +306,8 @@ public class MainActivity extends Activity {
             decompileUri(uri);
         } else if (req == REQ_IMPORT_KEY) {
             importKeystore(uri);
+        } else if (req == REQ_IMPORT_ZIP) {
+            importZipUri(uri);
         } else if (req == REQ_EXPORT_KEY) {
             Work.run(this, "Exporting key", log -> {
                 Keys.get(this); // make sure it exists

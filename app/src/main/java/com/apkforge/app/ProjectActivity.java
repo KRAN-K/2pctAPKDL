@@ -25,7 +25,7 @@ import apkforge.core.ApkProject;
 import apkforge.core.Signing;
 
 public class ProjectActivity extends Activity {
-    private static final int REQ_REPLACE = 1, REQ_ADD = 2, REQ_EXPORT_FILE = 3, REQ_SAVE_APK = 4;
+    private static final int REQ_REPLACE = 1, REQ_ADD = 2, REQ_EXPORT_FILE = 3, REQ_SAVE_APK = 4, REQ_EXPORT_ZIP = 5;
 
     private ApkProject project;
     private File root, cur, pending;
@@ -51,6 +51,7 @@ public class ProjectActivity extends Activity {
         LinearLayout l = Ui.vertical(this);
         l.addView(Ui.buttonRow(this,
                 "Build + sign", (Runnable) this::build,
+                "Export .zip (for AI)", (Runnable) this::exportZip,
                 "Install", (Runnable) this::install,
                 "Share APK", (Runnable) this::share,
                 "Save APK…", (Runnable) this::saveApk,
@@ -164,6 +165,12 @@ public class ProjectActivity extends Activity {
         pending = target;
         startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), req);
+    }
+
+    /** Save the whole project as a zip so an AI / another machine can edit it, then re-import. */
+    private void exportZip() {
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType("application/zip").putExtra(Intent.EXTRA_TITLE, root.getName() + "-project.zip"), REQ_EXPORT_ZIP);
     }
 
     // ------------------------------------------------------------ build / install
@@ -307,6 +314,15 @@ public class ProjectActivity extends Activity {
                 case REQ_SAVE_APK:
                     Ui.copyToUri(this, outputApk(), uri);
                     break;
+                case REQ_EXPORT_ZIP: {
+                    java.io.OutputStream os = getContentResolver().openOutputStream(uri, "wt");
+                    if (os == null) throw new Exception("Cannot write zip");
+                    project.exportZip(os, m -> {});
+                    Ui.message(this, "Exported", "Project saved as a .zip.\n\nEdit the files inside it "
+                            + "(or have an AI edit them), zip the same folder, then use "
+                            + "\u201cImport edited .zip\u201d on the home screen to rebuild.");
+                    break;
+                }
             }
             refresh();
         } catch (Exception e) {

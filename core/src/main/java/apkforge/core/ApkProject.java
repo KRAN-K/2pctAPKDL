@@ -206,6 +206,69 @@ public final class ApkProject {
         zos.closeEntry();
     }
 
+    // ------------------------------------------------------------------ export / import (for AI editing)
+    /** Zip the whole project folder (smali/, files/, original.apk, apkforge.json) to a stream. */
+    public void exportZip(OutputStream rawOut, Log log) throws IOException {
+        try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(rawOut))) {
+            for (File f : listFiles(dir)) {
+                String name = dir.toURI().relativize(f.toURI()).getPath();
+                ZipEntry e = new ZipEntry(name);
+                e.setTime(f.lastModified());
+                zos.putNextEntry(e);
+                try (InputStream in = new FileInputStream(f)) {
+                    byte[] buf = new byte[1 << 16];
+                    int n;
+                    while ((n = in.read(buf)) > 0) zos.write(buf, 0, n);
+                }
+                zos.closeEntry();
+            }
+        }
+        if (log != null) log.log("Exported project zip.");
+    }
+
+    /**
+     * Unzip an edited project zip into destDir and open it. The zip must contain a project
+     * (an original.apk). Everything is then treated as edited, so the rebuild uses the folder.
+     */
+    public static ApkProject importZip(InputStream rawIn, File destDir, Log log) throws Exception {
+        deleteTree(destDir);
+        destDir.mkdirs();
+        try (ZipInputStream zis = new ZipInputStream(new BufferedInputStream(rawIn))) {
+            ZipEntry e;
+            byte[] buf = new byte[1 << 16];
+            while ((e = zis.getNextEntry()) != null) {
+                if (e.isDirectory()) continue;
+                String name = safeName(e.getName());
+                // tolerate a single top-level folder wrapping the project
+                File out = new File(destDir, name);
+                out.getParentFile().mkdirs();
+                try (OutputStream os = new FileOutputStream(out)) {
+                    int n;
+                    while ((n = zis.read(buf)) > 0) os.write(buf, 0, n);
+                }
+            }
+        }
+        // if the project sits one folder deep (zip of a folder), lift it up
+        if (!new File(destDir, ORIGINAL).isFile()) {
+            File[] kids = destDir.listFiles(File::isDirectory);
+            if (kids != null) for (File k : kids) {
+                if (new File(k, ORIGINAL).isFile()) {
+                    for (File child : k.listFiles()) child.renameTo(new File(destDir, child.getName()));
+                    break;
+                }
+            }
+        }
+        if (!new File(destDir, ORIGINAL).isFile())
+            throw new IOException("This zip is not an APK Forge project (no original.apk inside). "
+                    + "Export it first, edit the files inside, then zip and import the same folder.");
+        ApkProject p = new ApkProject(destDir);
+        // Treat all extracted files as edits, so the rebuild uses the imported folder.
+        p.props.setProperty("decompiledAt", "0");
+        p.save();
+        if (log != null) log.log("Imported edited project. Ready to build.");
+        return p;
+    }
+
     // ------------------------------------------------------------------ helpers
     private void save() throws IOException {
         try (OutputStream out = new FileOutputStream(new File(dir, META))) { props.store(out, "apkforge"); }
