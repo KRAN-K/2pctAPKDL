@@ -31,6 +31,9 @@ APK checksums, and a matching signature alone does not prove an app is safe.
   A self-hosted (Docker) static analyzer: reads the manifest, classifies permissions, decompiles,
   finds hardcoded secrets and insecure patterns, and produces a 0-100 risk score with a PDF report.
   Defensive/educational; analyze only apps you own or are authorized to test.
+- **ApkSentinel** — https://github.com/ismailtsdln/ApkSentinel
+  A fast Go CLI for static APK analysis: detects hard-coded secrets, API keys, sensitive URLs and
+  security misconfigurations, with obfuscation resolution. Install Go, then `go install` it.
 - **android-keystore topic** — https://github.com/topics/android-keystore
   A directory of related keystore projects to explore.
 
