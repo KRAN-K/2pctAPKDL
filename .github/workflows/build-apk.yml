@@ -7,14 +7,14 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
+      # ubuntu-latest already ships the Android SDK (ANDROID_HOME); Gradle fetches the platform it needs.
       - name: Build
-        run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace
+        run: chmod +x gradlew && ./gradlew assembleRelease --stacktrace --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: APKForge
