@@ -13,6 +13,12 @@ signed with one key that stays the same for every build.
 - **Signing key**: one key, created on first use. You can export it as a backup `.p12`,
   or import your own keystore (`.p12`, `.pfx` or `.bks`) instead.
 
+- **Keystore viewer**: open any `.p12`, `.pfx` or `.bks` keystore and see every alias, owner, issuer,
+  validity, key type and size, and SHA-256, SHA-1 and MD5 fingerprints. It can also show the
+  certificate an APK is signed with (**Signatures** in a project shows the original APK and your
+  last build) and your own signing key. You can copy the details or export a certificate as `.pem`.
+- **Dark mode**: the **Theme** button cycles through System, Light and Dark.
+
 ### The key
 The original developer's private key can't be taken out of an APK.
 - With the original keystore (your own app): import it, and rebuilds update the original in place.

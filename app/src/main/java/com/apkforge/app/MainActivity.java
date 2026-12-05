@@ -36,6 +36,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        Ui.applyTheme(this);
         super.onCreate(b);
         LinearLayout root = Ui.vertical(this);
         root.addView(Ui.text(this, "Decompile an APK, edit its smali code and files, then rebuild it "
@@ -43,7 +44,9 @@ public class MainActivity extends Activity {
         root.addView(Ui.buttonRow(this,
                 "Open APK file", (Runnable) this::openApk,
                 "Installed app", (Runnable) this::pickInstalled,
-                "Signing key", (Runnable) this::keyDialog));
+                "Signing key", (Runnable) this::keyDialog,
+                "Keystore viewer", (Runnable) () -> startActivity(new Intent(this, KeystoreViewerActivity.class)),
+                Ui.themeLabel(this), (Runnable) this::cycleTheme));
         keyInfo = Ui.text(this, "");
         root.addView(keyInfo);
         TextView h = Ui.text(this, "Projects (tap to open, long-press to delete):");
@@ -103,6 +106,14 @@ public class MainActivity extends Activity {
             final String t = s;
             runOnUiThread(() -> keyInfo.setText(t));
         }).start();
+    }
+
+    /** System -> Light -> Dark -> System. */
+    private void cycleTheme() {
+        String cur = Ui.themeMode(this);
+        String next = cur.equals("system") ? "light" : cur.equals("light") ? "dark" : "system";
+        Ui.setThemeMode(this, next);
+        recreate();
     }
 
     private void openProject(File dir) {

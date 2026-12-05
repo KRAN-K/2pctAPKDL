@@ -25,6 +25,37 @@ import java.io.OutputStream;
 final class Ui {
     private Ui() {}
 
+    // ------------------------------------------------------------ theme
+    static final String[] THEME_MODES = {"system", "light", "dark"};
+
+    static String themeMode(Context c) {
+        return c.getSharedPreferences("ui", Context.MODE_PRIVATE).getString("theme", "system");
+    }
+
+    static void setThemeMode(Context c, String mode) {
+        c.getSharedPreferences("ui", Context.MODE_PRIVATE).edit().putString("theme", mode).apply();
+    }
+
+    static boolean isDark(Context c) {
+        String m = themeMode(c);
+        if (m.equals("dark")) return true;
+        if (m.equals("light")) return false;
+        int night = c.getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK;
+        return night == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Call in every Activity.onCreate BEFORE super.onCreate. */
+    static void applyTheme(Activity a) {
+        a.setTheme(isDark(a) ? android.R.style.Theme_Material
+                : android.R.style.Theme_Material_Light_DarkActionBar);
+    }
+
+    static String themeLabel(Context c) {
+        String m = themeMode(c);
+        return "Theme: " + Character.toUpperCase(m.charAt(0)) + m.substring(1);
+    }
+
     static int dp(Context c, int v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }

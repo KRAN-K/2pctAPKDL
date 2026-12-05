@@ -35,6 +35,7 @@ public class ProjectActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        Ui.applyTheme(this);
         super.onCreate(b);
         try {
             project = ApkProject.open(new File(getIntent().getStringExtra("dir")));
@@ -54,6 +55,7 @@ public class ProjectActivity extends Activity {
                 "Share APK", (Runnable) this::share,
                 "Save APK…", (Runnable) this::saveApk,
                 "Search", (Runnable) this::search,
+                "Signatures", (Runnable) this::signatures,
                 "Add file here…", (Runnable) () -> pick(REQ_ADD, null)));
         info = Ui.text(this, "");
         l.addView(info);
@@ -227,6 +229,20 @@ public class ProjectActivity extends Activity {
         startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                 .setType("application/vnd.android.package-archive")
                 .putExtra(Intent.EXTRA_TITLE, outputApk().getName()), REQ_SAVE_APK);
+    }
+
+    /** Opens the keystore viewer on the original APK or the last build. */
+    private void signatures() {
+        File out = outputApk();
+        File orig = new File(root, ApkProject.ORIGINAL);
+        if (!out.exists()) { viewApk(orig); return; }
+        new AlertDialog.Builder(this).setTitle("Show signature of")
+                .setItems(new String[]{"Original APK", "Last build (" + out.getName() + ")"},
+                        (d, w) -> viewApk(w == 0 ? orig : out)).show();
+    }
+
+    private void viewApk(File apk) {
+        startActivity(new Intent(this, KeystoreViewerActivity.class).putExtra("apk", apk.getAbsolutePath()));
     }
 
     // ------------------------------------------------------------ search

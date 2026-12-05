@@ -26,6 +26,7 @@ public class EditorActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle b) {
+        Ui.applyTheme(this);
         super.onCreate(b);
         file = new File(getIntent().getStringExtra("path"));
         setTitle(file.getName());
